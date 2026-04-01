@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DAA Cyber Stream Detection</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    body { background: #f7f9fc; }
+    .card { border-radius: 0.9rem; }
+    .metric-value { font-size: 1.2rem; font-weight: 700; }
+    .mono { font-family: Consolas, Menlo, monospace; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+<div class="container-fluid py-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h3 class="mb-0">DAA Cyber Stream Detection</h3>
+      <small class="text-muted">Flask UI (network-accessible) with Rust defense controls</small>
+    </div>
+    <button class="btn btn-outline-secondary btn-sm" onclick="refreshStatusAndForensics()">Refresh</button>
+  </div>
+  <div id="action_msg" class="alert alert-info py-2" role="alert" style="display:none;"></div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h5>Simulation Controls</h5>
+          <div class="row g-2">
+            <div class="col-6"><label class="form-label">Attack Mode</label><select id="attack_mode" class="form-select form-select-sm"><option>burst</option><option>pulse</option><option>scan</option></select></div>
+            <div class="col-6"><label class="form-label">Seconds</label><input id="seconds" type="number" class="form-control form-control-sm" value="120" /></div>
+            <div class="col-6"><label class="form-label">Events/sec</label><input id="events_per_sec" type="number" class="form-control form-control-sm" value="500" /></div>
+            <div class="col-6"><label class="form-label">Threshold</label><input id="threshold" type="number" step="0.1" class="form-control form-control-sm" value="3.0" /></div>
+            <div class="col-6"><label class="form-label">Burst Start</label><input id="burst_start" type="number" class="form-control form-control-sm" value="50" /></div>
+            <div class="col-6"><label class="form-label">Burst Duration</label><input id="burst_duration" type="number" class="form-control form-control-sm" value="15" /></div>
+            <div class="col-6"><label class="form-label">Burst Multiplier</label><input id="burst_multiplier" type="number" class="form-control form-control-sm" value="8" /></div>
+            <div class="col-6"><label class="form-label">CMS Width</label><input id="cms_width" type="number" class="form-control form-control-sm" value="2000" /></div>
+            <div class="col-6"><label class="form-label">CMS Depth</label><input id="cms_depth" type="number" class="form-control form-control-sm" value="5" /></div>
+            <div class="col-6"><label class="form-label">Alpha</label><input id="alpha" type="number" step="0.01" class="form-control form-control-sm" value="0.2" /></div>
+            <div class="col-12"><label class="form-label">Target Key</label><input id="target_key" class="form-control form-control-sm" value="10.0.0.1:443" /></div>
+            <div class="col-6"><label class="form-label">Seed</label><input id="seed" type="number" class="form-control form-control-sm" value="42" /></div>
+            <div class="col-6 d-flex align-items-end"><button class="btn btn-primary w-100" onclick="runSimulation()">Run Simulation</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mt-3">
+        <div class="card-body">
+          <h5>Rust Defender Controls</h5>
+          <div class="row g-2">
+            <div class="col-6"><label class="form-label">Interface</label><input id="rt_iface" class="form-control form-control-sm" value="eth0" /></div>
+            <div class="col-6"><label class="form-label">BPF</label><input id="rt_bpf" class="form-control form-control-sm" value="tcp" /></div>
+            <div class="col-6"><label class="form-label">Apply Mitigation</label><select id="rt_apply" class="form-select form-select-sm"><option value="false" selected>false</option><option value="true">true</option></select></div>
+            <div class="col-6"><label class="form-label">Use sudo</label><select id="rt_sudo" class="form-select form-select-sm"><option value="true" selected>true</option><option value="false">false</option></select></div>
+            <div class="col-6"><label class="form-label">DPI Enabled</label><select id="rt_dpi_enabled" class="form-select form-select-sm"><option value="true" selected>true</option><option value="false">false</option></select></div>
+            <div class="col-6"><label class="form-label">DPI Max Bytes</label><input id="rt_dpi_max_bytes" type="number" class="form-control form-control-sm" value="1024" /></div>
+            <div class="col-12"><label class="form-label">Signatures CSV</label><textarea id="rt_signatures" rows="2" class="form-control form-control-sm">Nmap Scripting Engine,User-Agent: LOIC,LOIC_TANGO_DOWN</textarea></div>
+            <div class="col-12"><label class="form-label">Signatures File (optional)</label><input id="rt_signatures_file" class="form-control form-control-sm" /></div>
+            <div class="col-12"><label class="form-label">Forensics Log Path</label><input id="rt_forensics_log" class="form-control form-control-sm" value="{{ default_forensics_log }}" /></div>
+            <div class="col-4"><button class="btn btn-outline-secondary w-100" onclick="compileRust()">Compile</button></div>
+            <div class="col-4"><button class="btn btn-success w-100" onclick="startDefender()">Start</button></div>
+            <div class="col-4"><button class="btn btn-danger w-100" onclick="stopDefender()">Stop</button></div>
+          </div>
+          <pre id="compile_output" class="mono mt-2 mb-0" style="max-height: 140px; overflow:auto;"></pre>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mt-3">
+        <div class="card-body">
+          <h5>Traffic Simulator</h5>
+          <div class="row g-2">
+            <div class="col-4"><label class="form-label">Mode</label><select id="sim_mode" class="form-select form-select-sm"><option>scan</option><option>flood</option><option selected>mixed</option></select></div>
+            <div class="col-4"><label class="form-label">Target IP</label><input id="sim_target_ip" class="form-control form-control-sm" value="127.0.0.1" /></div>
+            <div class="col-4"><label class="form-label">Target Port</label><input id="sim_target_port" type="number" class="form-control form-control-sm" value="80" /></div>
+            <div class="col-6"><label class="form-label">Scan Port Count</label><input id="sim_scan_port_count" type="number" class="form-control form-control-sm" value="120" /></div>
+            <div class="col-3"><label class="form-label">Flood PPS</label><input id="sim_flood_pps" type="number" class="form-control form-control-sm" value="300" /></div>
+            <div class="col-3"><label class="form-label">Seconds</label><input id="sim_flood_seconds" type="number" class="form-control form-control-sm" value="10" /></div>
+            <div class="col-6"><button class="btn btn-primary w-100" onclick="startTraffic()">Start Traffic</button></div>
+            <div class="col-6"><button class="btn btn-outline-danger w-100" onclick="stopTraffic()">Stop Traffic</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <div class="row g-2" id="metrics"></div>
+      <div class="card shadow-sm mt-3">
+        <div class="card-body">
+          <h5>Target Traffic Trend</h5>
+          <div id="chart_trend" style="height:320px;"></div>
+        </div>
+      </div>
+      <div class="card shadow-sm mt-3">
+        <div class="card-body">
+          <h5>Alerts per Second</h5>
+          <div id="chart_alerts" style="height:280px;"></div>
+        </div>
+      </div>
+      <div class="card shadow-sm mt-3">
+        <div class="card-body">
+          <h5>System Status</h5>
+          <pre id="status_box" class="mono mb-0" style="max-height:120px; overflow:auto;"></pre>
+        </div>
+      </div>
+      <div class="card shadow-sm mt-3">
+        <div class="card-body">
+          <h5>Forensics (JSONL Tail)</h5>
+          <div class="table-responsive" style="max-height:320px; overflow:auto;">
+            <table class="table table-sm table-striped">
+              <thead><tr><th>ts</th><th>level</th><th>message</th><th>extra</th></tr></thead>
+              <tbody id="forensics_body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json();
+  data._http_status = res.status;
+  data._http_ok = res.ok;
+  return data;
+}
+
+function setActionMessage(text, kind) {
+  const el = document.getElementById('action_msg');
+  const cls = kind || 'info';
+  el.className = `alert alert-${cls} py-2`;
+  el.textContent = text;
+  el.style.display = 'block';
+}
+
+function metricCard(title, value) {
+  return `<div class="col-md-3"><div class="card shadow-sm"><div class="card-body"><div class="text-muted">${title}</div><div class="metric-value">${value}</div></div></div></div>`;
+}
+
+async function runSimulation() {
+  const payload = {
+    attack_mode: document.getElementById('attack_mode').value,
+    seconds: Number(document.getElementById('seconds').value),
+    events_per_sec: Number(document.getElementById('events_per_sec').value),
+    burst_start: Number(document.getElementById('burst_start').value),
+    burst_duration: Number(document.getElementById('burst_duration').value),
+    burst_multiplier: Number(document.getElementById('burst_multiplier').value),
+    cms_width: Number(document.getElementById('cms_width').value),
+    cms_depth: Number(document.getElementById('cms_depth').value),
+    alpha: Number(document.getElementById('alpha').value),
+    threshold: Number(document.getElementById('threshold').value),
+    target_key: document.getElementById('target_key').value,
+    seed: Number(document.getElementById('seed').value)
+  };
+
+  const data = await postJson('/api/simulate', payload);
+  const m = data.metrics;
+  const metricsHtml = [
+    metricCard('CMS Precision', m.cms_precision),
+    metricCard('CMS Recall', m.cms_recall),
+    metricCard('CMS F1', m.cms_f1),
+    metricCard('Target MAE', m.target_mae),
+    metricCard('Delay (sec)', m.detection_delay_sec),
+    metricCard('False Alerts/min', m.false_alerts_per_min),
+    metricCard('Total Events', m.total_events),
+    metricCard('Unique Keys', m.unique_keys)
+  ].join('');
+  document.getElementById('metrics').innerHTML = metricsHtml;
+
+  const seconds = data.second_rows.map(r => r.sec);
+  const observed = data.second_rows.map(r => r.target_observed);
+  const estimated = data.second_rows.map(r => r.target_cms_estimated);
+  const alertCounts = data.second_rows.map(r => r.sec_alert_count);
+
+  Plotly.newPlot('chart_trend', [
+    {x: seconds, y: observed, mode: 'lines', name: 'Observed'},
+    {x: seconds, y: estimated, mode: 'lines', name: 'CMS Estimated'}
+  ], {margin: {t: 10}});
+
+  Plotly.newPlot('chart_alerts', [
+    {x: seconds, y: alertCounts, type: 'bar', name: 'Alerts'}
+  ], {margin: {t: 10}});
+}
+
+async function compileRust() {
+  const data = await postJson('/api/rust/compile', {});
+  document.getElementById('compile_output').textContent = data.output || '';
+  setActionMessage(data.ok ? 'Rust compile completed.' : 'Rust compile failed, check output.', data.ok ? 'success' : 'danger');
+}
+
+async function startDefender() {
+  const payload = {
+    iface: document.getElementById('rt_iface').value,
+    bpf: document.getElementById('rt_bpf').value,
+    apply_mitigation: document.getElementById('rt_apply').value === 'true',
+    use_sudo: document.getElementById('rt_sudo').value === 'true',
+    dpi_enabled: document.getElementById('rt_dpi_enabled').value === 'true',
+    dpi_max_bytes: Number(document.getElementById('rt_dpi_max_bytes').value),
+    signatures: document.getElementById('rt_signatures').value,
+    signatures_file: document.getElementById('rt_signatures_file').value,
+    forensics_log: document.getElementById('rt_forensics_log').value
+  };
+  const data = await postJson('/api/rust/start', payload);
+  if (data.already_running) {
+    setActionMessage(`Defender already running (pid=${data.pid}).`, 'warning');
+  } else if (data.ok) {
+    setActionMessage(`Defender started (pid=${data.pid}).`, 'success');
+  } else {
+    setActionMessage(data.error || 'Failed to start defender.', 'danger');
+  }
+  await refreshStatusAndForensics();
+}
+
+async function stopDefender() {
+  const data = await postJson('/api/rust/stop', {});
+  setActionMessage(data.message || 'Defender stop request processed.', 'info');
+  await refreshStatusAndForensics();
+}
+
+async function startTraffic() {
+  const payload = {
+    mode: document.getElementById('sim_mode').value,
+    target_ip: document.getElementById('sim_target_ip').value,
+    target_port: Number(document.getElementById('sim_target_port').value),
+    scan_port_count: Number(document.getElementById('sim_scan_port_count').value),
+    flood_pps: Number(document.getElementById('sim_flood_pps').value),
+    flood_seconds: Number(document.getElementById('sim_flood_seconds').value)
+  };
+  const data = await postJson('/api/traffic/start', payload);
+  if (data.already_running) {
+    setActionMessage(`Traffic simulator already running (pid=${data.pid}).`, 'warning');
+  } else if (data.ok) {
+    setActionMessage(`Traffic simulator started (pid=${data.pid}).`, 'success');
+  } else {
+    setActionMessage(data.error || 'Failed to start traffic simulator.', 'danger');
+  }
+  await refreshStatusAndForensics();
+}
+
+async function stopTraffic() {
+  const data = await postJson('/api/traffic/stop', {});
+  setActionMessage(data.message || 'Traffic stop request processed.', 'info');
+  await refreshStatusAndForensics();
+}
+
+async function refreshStatusAndForensics() {
+  const status = await (await fetch('/api/status')).json();
+  document.getElementById('status_box').textContent = JSON.stringify(status, null, 2);
+
+  const path = encodeURIComponent(document.getElementById('rt_forensics_log').value || status.forensics_log);
+  const forensic = await (await fetch(`/api/forensics?path=${path}&n=600`)).json();
+
+  const rows = forensic.rows || [];
+  const body = document.getElementById('forensics_body');
+  body.innerHTML = rows.slice(-120).reverse().map(r => {
+    const extra = JSON.stringify(r.extra || {});
+    return `<tr><td class="mono">${r.ts || ''}</td><td>${r.level || ''}</td><td>${r.message || ''}</td><td class="mono">${extra}</td></tr>`;
+  }).join('');
+}
+
+refreshStatusAndForensics();
+</script>
+</body>
+</html>

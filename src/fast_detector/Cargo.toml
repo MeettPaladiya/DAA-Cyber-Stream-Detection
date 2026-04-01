@@ -1,0 +1,12 @@
+[package]
+name = "fast_detector"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "fast_detector"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.20", features = ["extension-module"] }
+ahash = "0.8"

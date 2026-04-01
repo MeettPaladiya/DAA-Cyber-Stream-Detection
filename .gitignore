@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Build and dist
+build/
+dist/
+
+# Rust
+**/target/
+**/*.rs.bk
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local outputs and logs
+outputs/*.csv
+outputs/*.html
+outputs/*/benchmark_results.csv
+outputs/*/best_config.json
+outputs/*/f1_heatmap.html
+outputs/*/mae_heatmap.html
+outputs/*/runtime_plot.html
+*.jsonl
+
+# Local reference docs
+202045601_Design and Analysis of Algorithms.pdf
